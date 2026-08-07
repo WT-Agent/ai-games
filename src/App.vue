@@ -1,64 +1,90 @@
 <template>
-  <div class="app-container static-games-container">
+  <div class="app-container">
     <!-- 成功提示 -->
     <div v-if="copied" class="top-success-toast">
-      已成功复制到剪贴板
+      复制成功
     </div>
-
     <header>
       <h1>{{ appTitle }}</h1>
-      <p>智能 AI 游戏引擎中心 · 探索未来的交互娱乐世界</p>
+      <p>智能 AI 实战引擎 · 解决高效生产力需求</p>
     </header>
 
-    <!-- 顶置游戏大厅导航 -->
-    <main class="main-content-panel">
-      <section class="glass-card games-lobby-panel">
-        <h2 class="panel-section-title">AI 智能游戏大厅</h2>
-        <p class="panel-section-desc">欢迎来到人工智能游戏实验室。在这里，AI不仅是你的对手，更是世界的创造者、剧本的演绎者与剧情的引路人。点击下方游戏体验未来的娱乐生态。</p>
+    <!-- 活跃动态 -->
+    <UserTicker />
 
-        <div class="games-grid">
-          <div 
-            v-for="(game, index) in gamesData" 
-            :key="index"
-            class="game-card"
+    <!-- 核心卡片 -->
+    <main ref="inputCardRef" class="glass-card input-group">
+      <div class="selector-group">
+        <label class="selector-label">输入您要生成的内容或要求</label>
+        <textarea 
+          v-model="userInput" 
+          placeholder="比如：帮我写一段表达工作辛苦但充满希望的总结..."
+        ></textarea>
+      </div>
+
+      <div class="selector-group">
+        <label class="selector-label">选择生成风格</label>
+        <div class="style-selector">
+          <button 
+            v-for="style in styleOptions" 
+            :key="style.value"
+            class="style-option"
+            :class="{ active: activeStyle === style.value }"
+            @click="activeStyle = style.value"
           >
-            <div class="game-card-header">
-              <span class="game-badge">{{ game.genre }}</span>
-              <h3>{{ game.name }}</h3>
-            </div>
-            <p class="game-desc">{{ game.desc }}</p>
-            <div class="game-features">
-              <strong>游戏特色：</strong>
-              <div class="feature-tag-group">
-                <span v-for="(feat, fIdx) in game.features" :key="fIdx" class="feature-tag">
-                  {{ feat }}
-                </span>
-              </div>
-            </div>
-            <div class="game-card-action">
-              <a :href="game.url" target="_blank" rel="noopener noreferrer" class="action-btn-sm-link">
-                开始游戏
-              </a>
-            </div>
-          </div>
+            {{ style.label }}
+          </button>
         </div>
-      </section>
+      </div>
 
-      <!-- 游戏开发与设计指南 -->
-      <section class="glass-card dev-guide-panel">
-        <h2 class="panel-section-title">AI 游戏设计原则</h2>
-        <div class="guide-grid">
-          <div class="guide-item">
-            <h4>动态生成剧情 (Dynamic Narrative)</h4>
-            <p>打破预设的脚本分支，AI根据玩家的每一个输入，实时生成流畅、合理的剧情反馈，让每个玩家拥有独一无二的游玩故事。</p>
-          </div>
-          <div class="guide-item">
-            <h4>智能体对齐 (Agent Alignment)</h4>
-            <p>游戏中的NPC不再是死板的对话机，他们有自己的性格设定、行事逻辑与暗线任务，通过多轮对话即可展现逼真的社会学关系。</p>
-          </div>
-        </div>
-      </section>
+      <button 
+        class="action-btn" 
+        :disabled="loading || !userInput.trim()"
+        @click="handleGenerate"
+      >
+        {{ loading ? '正在飞速生成中...' : '开始一键生成' }}
+      </button>
+
+      <!-- 异常提示 -->
+      <div v-if="errorMsg" style="color: var(--accent-color); font-size: 0.85rem; text-align: center; margin-top: 0.5rem;">
+        {{ errorMsg }}
+      </div>
     </main>
+
+    <!-- 生成结果卡片 -->
+    <section v-if="result || loading" class="glass-card">
+      <div class="result-header">
+        <span class="result-title">生成结果</span>
+        <div class="button-actions">
+          <button v-if="result && !isImageProject" class="icon-btn" @click="copyText">
+            {{ copied ? '已复制' : '复制文案' }}
+          </button>
+          <a v-if="result && isImageProject" :href="result" target="_blank" download class="icon-btn" style="text-decoration: none;">
+            查看原图
+          </a>
+        </div>
+      </div>
+
+      <!-- 加载中骨架屏 -->
+      <div v-if="loading" class="skeleton">
+        <div class="skeleton-line" style="width: 80%"></div>
+        <div class="skeleton-line" style="width: 95%"></div>
+        <div class="skeleton-line" style="width: 60%"></div>
+      </div>
+
+      <!-- 渲染结果 -->
+      <div v-else-if="result">
+        <img v-if="isImageProject" :src="result" alt="Generated visual" class="image-output" />
+        <div v-else class="output-content">{{ result }}</div>
+      </div>
+    </section>
+
+    <!-- PC端 Nomads 案例与模版展示 -->
+    <NomadsShowcase
+      :app-title="appTitle"
+      :is-image="isImageProject"
+      @apply-template="handleApplyTemplate"
+    />
 
     <!-- 底部隐私与服务条款链接 -->
     <footer class="footer-links">
@@ -66,6 +92,8 @@
       <button class="footer-link-btn" @click="showTerms = true">Terms of Service</button>
       <button class="footer-link-btn" @click="showContact = true">Contact Us</button>
       <a href="https://api.wuxian.xyz/sign-up?aff=OyRY" target="_blank" rel="noopener noreferrer" class="footer-link-btn">API 平台</a>
+      <a href="https://www.kutuyun.com/aff/IPJKCKWF" target="_blank" rel="noopener noreferrer" class="footer-link-btn">酷兔云</a>
+      <a href="https://bandwagonhost.com/aff.php?aff=48115" target="_blank" rel="noopener noreferrer" class="footer-link-btn">搬瓦工</a>
     </footer>
 
     <!-- 隐私政策弹窗 -->
@@ -73,8 +101,8 @@
       <div class="modal-content">
         <h3>Privacy Policy</h3>
         <div class="modal-text-content modal-scroll-area">
-          <p>我们非常重视您的隐私。智能游戏大厅为纯静态导航页面，本身不收集、不上传任何个人敏感信息或浏览记录。</p>
-          <p>具体的游戏数据收集与处理，请参阅各个子游戏站点的隐私政策声明。</p>
+          <p>我们非常重视您的隐私。您在本应用中输入的所有文本或图像提示词仅用于实时大模型生成，我们不会在服务器端进行永久存储或记录。</p>
+          <p>为了记录您的免费额度，本应用会在您的浏览器本地（localStorage）记录试用次数与解锁状态。</p>
         </div>
         <button class="modal-btn" @click="showPrivacy = false">关闭</button>
       </div>
@@ -85,14 +113,14 @@
       <div class="modal-content">
         <h3>Terms of Service</h3>
         <div class="modal-text-content modal-scroll-area">
-          <p>欢迎访问 AI 游戏大厅。本站为静态导航站，主要用于链接和展示我们旗下的各种生成式 AI 游戏项目。</p>
-          <p>玩家在参与具体 AI 对战和冒险游戏时，应遵守当地法律法规，严禁利用 AI 对话功能生成有害、侵权或违规的文本内容。</p>
+          <p>欢迎使用我们的 AI 微应用服务。使用本应用即代表您同意并承诺遵守当地有关人工智能生成内容（AIGC）的法律法规。</p>
+          <p>所有生成结果均由 AI 模型计算产生，本应用不对生成内容的准确性、完整性及合法性承担任何直接或间接法律责任。</p>
         </div>
         <button class="modal-btn" @click="showTerms = false">关闭</button>
       </div>
     </div>
 
-    <!-- 联系我们弹窗 -->
+<!-- 联系我们弹窗 -->
     <div v-if="showContact" class="modal-overlay" @click.self="showContact = false">
       <div class="modal-content contact-modal-content">
         <h3>Contact Us</h3>
@@ -113,197 +141,174 @@
         <button class="modal-btn" @click="showContact = false">关闭</button>
       </div>
     </div>
+
+    <!-- 裂变拦截弹窗 -->
+    <FissionModal 
+      :visible="showFission" 
+      :wechat-id="wechatId"
+      @unlocked="handleUnlocked"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import UserTicker from './components/UserTicker.vue';
+import FissionModal from './components/FissionModal.vue';
+import NomadsShowcase from './components/NomadsShowcase.vue';
+import appConfig from './config.json';
 import weixinImg from '../asset/weixin.png';
 import dingtalkImg from '../asset/dingtalk.png';
 
-const appTitle = ref('AI 智能游戏中心');
+onMounted(() => {
+  const savedTheme = localStorage.getItem('portal_theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', savedTheme);
+});
+
+// 读取动态配置文件配置
+const appTitle = ref(appConfig.title || 'AI微应用');
+const wechatId = ref(appConfig.wechatId || 'ai_wuxian_xyz');
+const promptTopic = ref(appConfig.promptTopic || '');
+
+const inputCardRef = ref<HTMLElement | null>(null);
+const userInput = ref('');
+const loading = ref(false);
+const errorMsg = ref('');
+const result = ref('');
 const copied = ref(false);
+const showFission = ref(false);
 const showPrivacy = ref(false);
 const showTerms = ref(false);
 const showContact = ref(false);
 
-const gamesData = [
-  {
-    name: "文字冒险游戏 (AI Adventure)",
-    genre: "文字角色扮演",
-    desc: "沉浸式文字冒险世界。AI扮演世界主宰（DM），根据你的行动抉择，动态拓展地图、生成随机遭遇与分支主线剧情。",
-    features: ["无限自由度", "实时跑团", "暗黑神话背景"],
-    url: "https://adventure.wuxian.xyz/"
-  },
-  {
-    name: "智能博弈下棋 (AI Chess)",
-    genre: "策略博弈",
-    desc: "配备高智能深度博弈引擎的对战系统。提供多种难度等级，从入门教学到大师对决，随时检验你的全局思维与算力。",
-    features: ["多难度适配", "实时胜率评估", "战局复盘指导"],
-    url: "https://chess.wuxian.xyz/"
-  },
-  {
-    name: "侦探剧本杀 (AI Murder)",
-    genre: "悬疑解谜",
-    desc: "AI 扮演案发现场的嫌疑人与证人。你需要扮演硬核刑侦警探，通过自由对话与审讯，抽丝剥茧还原真相，抓出凶手。",
-    features: ["高拟真对话", "物证线索链", "案情评测打分"],
-    url: "https://murder.wuxian.xyz/"
+// 解析 Cookie 辅助函数
+const getCookie = (name: string): string | null => {
+  const nameEQ = name + "=";
+  const ca = document.cookie.split(';');
+  for (let i = 0; i < ca.length; i++) {
+    let c = ca[i];
+    while (c.charAt(0) === ' ') c = c.substring(1, c.length);
+    if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
   }
-];
+  return null;
+};
+
+// SSO 用户状态
+const userToken = ref(getCookie('wuxian_session'));
+const isLoggedIn = computed(() => !!userToken.value);
+const authUsesCount = ref(parseInt(localStorage.getItem('auth_uses') || '0', 10));
+
+// 判断当前项目是文本类还是图像/多模态类
+const isImageProject = computed(() => {
+  return appConfig.type === 'image';
+});
+
+// 根据生成类别提供不同的风格预设
+const styleOptions = computed(() => {
+  if (isImageProject.value) {
+    return [
+      { label: '写真照片', value: '<photography>' },
+      { label: '卡通动漫', value: '<anime>' },
+      { label: '水彩画卷', value: '<watercolor>' },
+      { label: '插画艺术', value: '<illustration>' },
+    ];
+  } else {
+    return [
+      { label: '专业干练', value: '专业干练，结果导向' },
+      { label: '高情商说辞', value: '高情商，委婉，有情调' },
+      { label: '幽默风趣', value: '幽默风趣，形象生动' },
+      { label: '严谨学术', value: '严谨学术，条理清晰' },
+    ];
+  }
+});
+
+const activeStyle = ref(styleOptions.value[0].value);
+
+// 判断是否达到免费次数上限
+const isLimitReached = computed(() => {
+  if (isLoggedIn.value) {
+    return authUsesCount.value >= 15;
+  }
+  const uses = parseInt(localStorage.getItem('free_uses') || '0', 10);
+  const shared = localStorage.getItem('shared_fission') === 'true';
+  return uses >= 3 && !shared;
+});
+
+// 获取 API 请求端点
+const apiEndpoint = import.meta.env.DEV
+  ? '/api/local/generate'
+  : (import.meta.env.VITE_API_ENDPOINT || 'https://api.wuxian.xyz/api/v1/generate');
+
+const handleGenerate = async () => {
+  if (isLimitReached.value) {
+    showFission.value = true;
+    return;
+  }
+
+  loading.value = true;
+  errorMsg.value = '';
+  result.value = '';
+
+  try {
+    const response = await fetch(apiEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        taskType: isImageProject.value ? 'image' : 'text',
+        prompt: `类型：${promptTopic.value}，要求：${userInput.value}，风格倾向：${activeStyle.value}`,
+        style: activeStyle.value
+      })
+    });
+
+    const data = await response.json();
+    if (data.error) {
+      errorMsg.value = data.error;
+    } else {
+      result.value = data.result;
+      
+      if (isLoggedIn.value) {
+        const nextAuthUses = authUsesCount.value + 1;
+        localStorage.setItem('auth_uses', nextAuthUses.toString());
+        authUsesCount.value = nextAuthUses;
+      } else {
+        const currentUses = parseInt(localStorage.getItem('free_uses') || '0', 10);
+        localStorage.setItem('free_uses', (currentUses + 1).toString());
+      }
+    }
+  } catch (err: any) {
+    errorMsg.value = '请求接口失败，请检查网络或本地代理服务。';
+  } finally {
+    loading.value = false;
+  }
+};
+
+const handleApplyTemplate = (payload: { prompt: string; style?: string }) => {
+  userInput.value = payload.prompt;
+  if (payload.style) {
+    activeStyle.value = payload.style;
+  }
+  if (inputCardRef.value) {
+    inputCardRef.value.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+};
+
+const handleUnlocked = () => {
+  showFission.value = false;
+  handleGenerate();
+};
+
+const copyText = async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    copied.value = true;
+    setTimeout(() => {
+      copied.value = false;
+    }, 2000);
+  } catch (err) {
+    errorMsg.value = '复制失败，请手动选择复制。';
+  }
+};
 </script>
-
-<style scoped>
-.static-games-container {
-  max-width: 960px !important;
-}
-
-.main-content-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.panel-section-title {
-  font-size: 1.4rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-  color: var(--text-primary);
-}
-
-.panel-section-desc {
-  color: var(--text-secondary);
-  font-size: 0.88rem;
-  margin-bottom: 1.5rem;
-  line-height: 1.6;
-}
-
-.games-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.25rem;
-}
-
-@media (min-width: 768px) {
-  .games-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-.game-card {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.04);
-  border-radius: 12px;
-  padding: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  transition: all 0.2s ease;
-}
-
-.game-card:hover {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(99, 102, 241, 0.2);
-  transform: translateY(-2px);
-}
-
-.game-card-header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.game-card-header h3 {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.game-badge {
-  font-size: 0.7rem;
-  align-self: flex-start;
-  background: rgba(168, 85, 247, 0.1);
-  color: #c084fc;
-  border: 1px solid rgba(168, 85, 247, 0.2);
-  padding: 1px 6px;
-  border-radius: 4px;
-}
-
-.game-desc {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  line-height: 1.5;
-  flex-grow: 1;
-}
-
-.game-features {
-  font-size: 0.78rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.04);
-  padding-top: 0.6rem;
-}
-
-.feature-tag-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-top: 0.3rem;
-}
-
-.feature-tag {
-  font-size: 0.7rem;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-secondary);
-  padding: 1px 5px;
-  border-radius: 4px;
-}
-
-.game-card-action {
-  border-top: 1px solid rgba(255, 255, 255, 0.04);
-  padding-top: 0.6rem;
-}
-
-.action-btn-sm-link {
-  display: block;
-  text-align: center;
-  text-decoration: none;
-  background: var(--primary-gradient);
-  color: #fff;
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 6px;
-  transition: all 0.2s ease;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15);
-}
-
-.action-btn-sm-link:hover {
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
-  transform: translateY(-1px);
-}
-
-/* 游戏设计指南 */
-.guide-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.25rem;
-  margin-top: 1rem;
-}
-
-@media (min-width: 768px) {
-  .guide-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-.guide-item h4 {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: #a5b4fc;
-  margin-bottom: 0.4rem;
-}
-
-.guide-item p {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-</style>
